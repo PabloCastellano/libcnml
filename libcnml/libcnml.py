@@ -157,7 +157,7 @@ class CNMLNode(object):
     CNML can also provide the total amount of links of this node
     """
     def __init__(self, nid, title, lat, lon, nlinks, status,
-                 elevation, created, updated):
+                 elevation, created, updated, parent):
         self.id = nid
         self.title = title
         self.latitude = lat
@@ -171,22 +171,17 @@ class CNMLNode(object):
             self.updated = None
         self.status = status
         self.devices = dict()
-        self.services = dict()
+        self.parentZone = parent
 
     def getDevices(self):
         return self.devices.values()
 
-    def getServices(self):
-        return self.services.values()
-
     def addDevice(self, dev):
         self.devices[dev.id] = dev
 
-    def addService(self, service):
-        self.services[service.id] = service
 
     @staticmethod
-    def parseMinidom(n):
+    def parseMinidom(n, parent):
         nid = int(n.getAttribute("id"))
         lat = float(n.getAttribute("lat"))
         lon = float(n.getAttribute("lon"))
@@ -203,11 +198,11 @@ class CNMLNode(object):
         updated = n.getAttribute('updated')  # parse date chunga
 
         newnode = CNMLNode(nid, title, lat, lon, nlinks, status,
-                           elevation, created, updated)
+                           elevation, created, updated, parent)
         return newnode
 
     @staticmethod
-    def parseLxml(n):
+    def parseLxml(n, parent):
         nid = int(n.get('id'))
         lat = float(n.get('lat'))
         lon = float(n.get('lon'))
@@ -224,15 +219,15 @@ class CNMLNode(object):
         updated = n.get('updated')
 
         newnode = CNMLNode(nid, title, lat, lon, nlinks, status,
-                           elevation, created, updated)
+                           elevation, created, updated, parent)
         return newnode
 
     @staticmethod
-    def parse(n):
+    def parse(n, parent):
         if LXML:
-            return CNMLNode.parseLxml(n)
+            return CNMLNode.parseLxml(n, parent)
         else:
-            return CNMLNode.parseMinidom(n)
+            return CNMLNode.parseMinidom(n, parent)
 
     def __str__(self):
         return 'CNMLNode({0}): {1} ({2})'.format(self.id, self.title, self.status)
@@ -253,7 +248,7 @@ class CNMLService(object):
         self.type = stype
         self.status = status
         self.created = created
-        self.parentNode = parent
+        self.parentDevice = parent
 
     @staticmethod
     def parseLxml(s, parent):
@@ -299,6 +294,7 @@ class CNMLDevice(object):
         self.title = title
         self.type = dtype
         self.radios = dict()
+        self.services = dict()
         self.interfaces = dict()
         self.parentNode = parent
         # self.ssid = ssid
@@ -309,11 +305,17 @@ class CNMLDevice(object):
     def getInterfaces(self):
         return self.interfaces.values()
 
+    def getServices(self):
+        return self.services.values()
+    
     def addRadio(self, radio):
         self.radios[radio.id] = radio
 
     def addInterface(self, interface):
         self.interfaces[interface.id] = interface
+    
+    def addService(self, service):
+        self.services[service.id] = service
 
     @staticmethod
     def parseLxml(d, parent):
@@ -445,7 +447,7 @@ class CNMLInterface(object):
         self.mac = mac
         self.type = itype
         self.links = dict()
-        self.parentRadio = parent
+        self.parent = parent
 
     def getLinks(self):
         return self.links.values()
@@ -814,7 +816,7 @@ class CNMLParser(object):
         for n in tree.iterfind('.//node'):
             nid = int(n.get('id'))
             zid = int(n.getparent().get('id'))
-            newnode = CNMLNode.parse(n)
+            newnode = CNMLNode.parse(n, self.zones[zid])
             self.nodes[nid] = newnode
             self.zones[zid].addNode(newnode)
 
@@ -853,7 +855,7 @@ class CNMLParser(object):
                     sid = int(s.get('id'))
                     newservice = CNMLService.parse(s, newdevice)
                     self.services[sid] = newservice
-                    self.nodes[nid].addService(newservice)
+                    self.devices[did].addService(newservice)
 
                 # --radios--
                 for r in d.iterfind('radio'):
@@ -912,7 +914,7 @@ class CNMLParser(object):
         for n in tree.getElementsByTagName("node"):
             nid = int(n.getAttribute("id"))
             zid = int(n.parentNode.getAttribute('id'))
-            newnode = CNMLNode.parse(n)
+            newnode = CNMLNode.parse(n, self.zones[zid])
             self.nodes[nid] = newnode
             self.zones[zid].addNode(newnode)
 
@@ -952,7 +954,7 @@ class CNMLParser(object):
                     sid = int(s.getAttribute('id'))
                     newservice = CNMLService.parse(s, newdevice)
                     self.services[sid] = newservice
-                    self.nodes[nid].addService(newservice)
+                    self.devices[did].addService(newservice)
 
                 # --radios--
                 for r in d.getElementsByTagName("radio"):
