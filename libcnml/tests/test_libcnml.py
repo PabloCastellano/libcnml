@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest.mock import patch
 import libcnml
 import datetime
 
@@ -178,12 +179,16 @@ class LibcnmlUrlTestCase(LibcnmlTestCase):
     Same as LibcnmlTestCase but get CNML from URL
     instead of from local file
     """
-    cnml_url = 'https://raw.githubusercontent.com/PabloCastellano/libcnml/master/libcnml/tests/data/54284.cnml'
+    cnml_url = 'https://example.org/54284.cnml'
 
-    def setUp(self):
-        self.parser = libcnml.CNMLParser(self.cnml_url)
-        if not self.parser.loaded:
-            raise ValueError('could not load CNMLParser')
+    @patch('libcnml.libcnml.request.urlopen')
+    def setUp(self, urlopen):
+        filename = os.path.join(os.path.dirname(__file__), self.cnml_file)
+        with open(filename, 'rb') as response:
+            urlopen.return_value = response
+            self.parser = libcnml.CNMLParser(self.cnml_url)
+        urlopen.assert_called_once_with(self.cnml_url)
+        self.assertTrue(self.parser.loaded)
 
 
 class LibcnmlNodeAttributesTestCase(LibcnmlTestCase):
